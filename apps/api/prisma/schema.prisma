@@ -1,0 +1,125 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---- Origem (somente leitura para a aplicação; só o seed escreve) ----
+model ContratoMestre {
+  cd_contrato        String   @id
+  cd_categoria       String
+  cd_regional        String
+  dt_inicio_orig     String
+  dt_fim_orig        String
+  dt_prorrogacao_fim String?
+  vl_teto_inicial    Decimal  @db.Decimal(15, 2)
+  vl_aditivo_1       Decimal? @db.Decimal(15, 2)
+  vl_aditivo_2       Decimal? @db.Decimal(15, 2)
+  vl_saldo_calculado Decimal  @db.Decimal(15, 2)
+  ds_obs_juridica    String?
+
+  @@index([cd_regional])
+  @@map("tb_contratos_mestre")
+}
+
+model ItemLpu {
+  id_seq             Int     @id
+  cd_contrato        String
+  cd_item_servico    String
+  vl_unitario        Decimal @db.Decimal(15, 2)
+  dt_inicio_vigencia String
+  dt_fim_vigencia    String?
+  nr_aditivo_origem  Int
+
+  @@index([cd_contrato, cd_item_servico])
+  @@map("tb_itens_lpu_origem")
+}
+
+model Medicao {
+  id_boletim          String  @id
+  cd_contrato         String
+  cd_item_servico     String
+  dt_execucao_servico String
+  dt_aprovacao_campo  String?
+  qtd_medida          Decimal @db.Decimal(15, 3)
+  pct_sla_atingido    Decimal @db.Decimal(5, 2)
+
+  @@index([cd_contrato])
+  @@map("tb_medicoes_campo")
+}
+
+model FaturaSap {
+  id                  Int     @id
+  nr_doc_miro         String
+  cd_contrato         String
+  id_boletim_ref      String?
+  tp_movimento        String
+  dt_emissao_nf       String
+  qtd_faturada        Decimal @db.Decimal(15, 3)
+  vl_unitario_cobrado Decimal @db.Decimal(15, 2)
+  vl_total_movimento  Decimal @db.Decimal(15, 2)
+
+  @@index([cd_contrato])
+  @@map("tb_faturas_sap")
+}
+
+model AnexoGed {
+  id_anexo              Int    @id
+  cd_contrato           String
+  tp_documento          String
+  nm_arquivo            String
+  dt_upload             String
+  conteudo_extraido_txt String
+
+  @@index([cd_contrato])
+  @@map("tb_anexos_ged")
+}
+
+// ---- Camada da aplicação (auditável) ----
+model Decisao {
+  id          Int      @id @default(autoincrement())
+  excecaoId   String
+  decisao     String
+  motivo      String?
+  comentario  String?
+  fingerprint String
+  snapshot    Json
+  usuarioId   String
+  criadaEm    DateTime @default(now())
+
+  // uma decisão por versão dos dados: se mudarem, decide-se de novo e a anterior fica no histórico
+  @@unique([excecaoId, fingerprint])
+  @@map("app_decisoes")
+}
+
+model MinutaIa {
+  id        Int      @id @default(autoincrement())
+  excecaoId String
+  fingerprint String @default("")
+  provedor  String
+  prompt    String
+  texto     String
+  alertas   String[]
+  usuarioId String
+  criadaEm  DateTime @default(now())
+
+  // serve à busca do último rascunho da versão atual dos dados
+  @@index([excecaoId, fingerprint, id])
+  @@map("app_minutas_ia")
+}
+
+/** Cada pedido à IA, aceito ou recusado pelo limite. Guarda quem, quando e sobre o quê, não o texto. */
+model ChamadaIa {
+  id         Int      @id @default(autoincrement())
+  usuarioId  String
+  tipo       String
+  referencia String
+  recusada   Boolean  @default(false)
+  criadaEm   DateTime @default(now())
+
+  @@index([usuarioId, criadaEm])
+  @@map("app_chamadas_ia")
+}
