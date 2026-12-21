@@ -5,7 +5,7 @@ import { BarraDecisao, Decisao, ProximoPendente } from '@/components/Decisao';
 import { Resumo } from '@/components/Resumo';
 import { Minuta } from '@/components/Minuta';
 import { Aviso, Cartao, Citacao, Coluna, Discreto, Folha, LinhaDoTempo, Memoria, Migalhas, Painel, Pagina, Situacao, Titulo } from '@/components/ui';
-import { api, Detalhe, Excecao, sessao } from '@/lib/api';
+import { api, Detalhe, Excecao, Lista, sessao } from '@/lib/api';
 import { brl, data } from '@/lib/format';
 
 export default async function Workspace({ params }: { params: Promise<{ id: string }> }) {
@@ -21,8 +21,8 @@ export default async function Workspace({ params }: { params: Promise<{ id: stri
   }
   const e = d.excecao;
   // fila de pendentes na mesma ordem da lista (maior risco primeiro); se falhar, a tela funciona sem ela
-  const fila = await api<Excecao[]>('/excecoes')
-    .then((l) => l.filter((x) => !x.decisao && x.id !== e.id).sort((a, b) => Number(b.valorEmRisco) - Number(a.valorEmRisco)))
+  const fila = await api<Lista>('/excecoes?pendentes=1&tamanho=2')
+    .then((l) => l.itens.filter((x) => x.id !== e.id))
     .catch(() => [] as Excecao[]);
   const proximo = fila[0] ? `/excecoes/${encodeURIComponent(fila[0].id)}` : null;
   const analista = usuario.papel === 'ANALISTA';

@@ -9,6 +9,10 @@ export interface Excecao {
   id: string; cdContrato: string; cdRegional: string; nrDocMiro: string; competencia: string | null;
   valorLiquido: string; valorEmRisco: string; achados: Achado[]; memoria: string[]; fingerprint: string; decisao?: string | null; desatualizada?: boolean;
 }
+export interface Lista {
+  itens: Excecao[]; total: number;
+  resumo: { total: number; pendentes: number; riscoPendente: string; maiorPendente: string };
+}
 export interface Detalhe {
   excecao: Excecao;
   saldo: { teto: string; consumido: string; saldo: string; saldoInformadoNaOrigem: string };

@@ -1,16 +1,17 @@
 'use client';
-import { Box, Button, Flex, HStack, Input, NativeSelect, Spinner, Table, Text } from '@chakra-ui/react';
-import { ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
+import { Alert, Box, Button, Flex, HStack, Input, NativeSelect, Spinner, Table, Text } from '@chakra-ui/react';
+import { ColumnDef, flexRender, getCoreRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import NextLink from 'next/link';
 import { familia, Iniciais, Ligacao, Pilula, rotuloAchado, Situacao } from './ui';
-import type { Excecao } from '@/lib/api';
+import type { Excecao, Lista } from '@/lib/api';
+import { causaDoStatus, frase } from '@/lib/erros';
 import { brl, data } from '@/lib/format';
 import { useDebounce } from '@/lib/useDebounce';
 
 const situacao = (e: Excecao) => (e.decisao === 'APROVAR' ? 'Confirmado' : e.decisao === 'REJEITAR' ? 'Rejeitado' : e.desatualizada ? 'Pendente: dados mudaram' : 'Pendente');
-const TAMANHOS = [8, 25, 100];
+const TAMANHOS = [8, 25, 100, 200]; // 200 é o teto da API
 const TAMANHO_PAGINA = TAMANHOS[0];
 const VIRTUALIZAR_ACIMA_DE = 50; // abaixo disso o ganho não compensa
 const ALTURA_LINHA = 61;
@@ -25,9 +26,19 @@ function paginas(atual: number, total: number): (number | '…')[] {
   return out;
 }
 
+
+type Estado = { ordem: SortingState; busca: string; soPendentes: boolean; pagina: PaginationState };
+const PADRAO: Estado = { ordem: [{ id: 'risco', desc: true }], busca: '', soPendentes: false, pagina: { pageIndex: 0, pageSize: TAMANHO_PAGINA } };
+
+/** O que o servidor precisa saber para devolver a página certa. */
+const parametros = (e: Estado) => new URLSearchParams({
+  busca: e.busca.trim(), pendentes: e.soPendentes ? '1' : '', ordem: e.ordem[0]?.id ?? 'risco', dir: e.ordem[0]?.desc === false ? 'asc' : 'desc',
+  pagina: String(e.pagina.pageIndex + 1), tamanho: String(e.pagina.pageSize),
+}).toString();
+
 // Busca, filtro, ordem e página de cada perfil, para "voltar" encontrar a lista como estava.
 // Só é escrito em efeito (navegador); no servidor fica sempre vazio.
-const lembrado = new Map<string, { ordem: SortingState; busca: string; soPendentes: boolean; pagina: PaginationState }>();
+const lembrado = new Map<string, Estado>();
 
 const colunas: ColumnDef<Excecao>[] = [
   {
@@ -76,26 +87,49 @@ declare module '@tanstack/react-table' {
   interface ColumnMeta<TData, TValue> { numerica?: boolean }
 }
 
-export function TabelaExcecoes({ lista, usuario }: { lista: Excecao[]; usuario: string }) {
-  const [inicial] = useState(() => lembrado.get(usuario));
-  const [ordem, setOrdem] = useState<SortingState>(inicial?.ordem ?? [{ id: 'risco', desc: true }]);
-  const [busca, setBusca] = useState(inicial?.busca ?? '');
-  const [soPendentes, setSoPendentes] = useState(inicial?.soPendentes ?? false);
-  const buscaAplicada = useDebounce(busca); // o campo responde na hora; a tabela filtra 300 ms depois
+export function TabelaExcecoes({ inicial, usuario }: { inicial: Lista; usuario: string }) {
+  const [guardado] = useState(() => lembrado.get(usuario) ?? PADRAO);
+  const [ordem, setOrdem] = useState(guardado.ordem);
+  const [busca, setBusca] = useState(guardado.busca);
+  const [soPendentes, setSoPendentes] = useState(guardado.soPendentes);
+  const [pagina, setPagina] = useState(guardado.pagina);
+  const buscaAplicada = useDebounce(busca); // o campo responde na hora; o servidor é consultado 300 ms depois
 
-  // array estável: um novo a cada render faz a tabela recalcular filtro e página sem parar
-  const filtros = useMemo(() => (soPendentes ? [{ id: 'situacao', value: 'Pendente' }] : []), [soPendentes]);
+  // o servidor já mandou a primeira página; o resto vem sob demanda
+  const consulta = parametros({ ordem, busca: buscaAplicada, soPendentes, pagina });
+  const [resposta, setResposta] = useState({ consulta: parametros(PADRAO), lista: inicial });
+  const [erro, setErro] = useState('');
+  const [tentativa, setTentativa] = useState(0);
+  const carregando = resposta.consulta !== consulta && !erro;
+
+  useEffect(() => {
+    setErro('');
+    if (resposta.consulta === consulta) return;
+    const cancelar = new AbortController(); // resposta de um pedido velho não sobrescreve a do novo
+    fetch(`/api/alertas?${consulta}`, { signal: cancelar.signal }).then(async (res) => {
+      if (res.status === 401) window.location.assign('/login');
+      else if (!res.ok) setErro(frase(causaDoStatus(res.status), 'lista', res.status));
+      else setResposta({ consulta, lista: await res.json() });
+    }).catch((e) => { if (e.name !== 'AbortError') setErro(frase('conexao', 'lista')); });
+    return () => cancelar.abort();
+    // resposta.consulta fica de fora: a chegada da resposta não deve disparar outro pedido
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consulta, tentativa]);
+
+  const { itens: alertas, total: encontrados, resumo } = resposta.lista;
+  // mudar busca, filtro ou ordem volta para a primeira página
+  const doInicio = () => setPagina((p) => (p.pageIndex ? { ...p, pageIndex: 0 } : p));
 
   const t = useReactTable({
-    data: lista,
+    data: alertas,
     columns: colunas,
-    state: { sorting: ordem, globalFilter: buscaAplicada, columnFilters: filtros },
-    initialState: { pagination: inicial?.pagina ?? { pageIndex: 0, pageSize: TAMANHO_PAGINA } },
-    onSortingChange: setOrdem,
+    state: { sorting: ordem, pagination: pagina },
+    manualSorting: true,
+    manualPagination: true,
+    rowCount: encontrados,
+    onSortingChange: (v) => { setOrdem(v); doInicio(); },
+    onPaginationChange: setPagina,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
   });
   const linhas = t.getRowModel().rows;
   const virtual = linhas.length > VIRTUALIZAR_ACIMA_DE;
@@ -114,30 +148,39 @@ export function TabelaExcecoes({ lista, usuario }: { lista: Excecao[]; usuario: 
   const total = t.getPageCount();
 
   useEffect(() => {
-    lembrado.set(usuario, { ordem, busca, soPendentes, pagina: { pageIndex: atual, pageSize: tamanho } });
-  }, [usuario, ordem, busca, soPendentes, atual, tamanho]);
+    lembrado.set(usuario, { ordem, busca, soPendentes, pagina });
+  }, [usuario, ordem, busca, soPendentes, pagina]);
   // a página lembrada pode ter deixado de existir (ex.: o último pendente dela foi decidido)
   useEffect(() => {
-    if (total > 0 && atual >= total) t.setPageIndex(total - 1);
-  }, [t, total, atual]);
-  const limpar = () => { setBusca(''); setSoPendentes(false); };
+    if (!carregando && total > 0 && atual >= total) setPagina((p) => ({ ...p, pageIndex: total - 1 }));
+  }, [carregando, total, atual]);
+  const limpar = () => { setBusca(''); setSoPendentes(false); doInicio(); };
 
   return (
     <Box mt="8">
       <Flex pb="4" align="center" justify="space-between" gap="3" wrap="wrap">
-        <Text fontSize="sm" color="fg.muted" aria-live="polite">{t.getFilteredRowModel().rows.length} de {lista.length} alertas</Text>
+        <Text fontSize="sm" color="fg.muted" aria-live="polite">{encontrados} de {resumo.total} alertas</Text>
         <Flex gap="3" wrap="wrap">
           <Box position="relative" w={{ base: 'full', md: '96' }}>
-            <Input rounded="md" bg="bg.muted" borderColor="transparent" value={busca} onChange={(ev) => setBusca(ev.target.value)} placeholder="Buscar documento, contrato ou problema" aria-label="Buscar nos alertas" />
-            {busca !== buscaAplicada && <Spinner size="sm" position="absolute" right="3" top="3" color="fg.muted" aria-label="Buscando" />}
+            <Input rounded="md" bg="bg.muted" borderColor="transparent" value={busca} onChange={(ev) => { setBusca(ev.target.value); doInicio(); }} placeholder="Buscar documento, contrato ou problema" aria-label="Buscar nos alertas" />
+            {(busca !== buscaAplicada || carregando) && <Spinner size="sm" position="absolute" right="3" top="3" color="fg.muted" aria-label="Buscando" />}
           </Box>
           <Button rounded="md" bg={soPendentes ? 'gray.900' : 'transparent'} color={soPendentes ? 'white' : 'fg'} variant={soPendentes ? 'solid' : 'outline'}
-            aria-pressed={soPendentes} onClick={() => setSoPendentes((v) => !v)}>
+            aria-pressed={soPendentes} onClick={() => { setSoPendentes((v) => !v); doInicio(); }}>
             Só pendentes
           </Button>
         </Flex>
       </Flex>
-      <Table.ScrollArea ref={rolagem} borderWidth="1px" rounded="lg" maxH={virtual ? '70vh' : undefined} overflowY={virtual ? 'auto' : undefined}>
+      {erro && (
+        <Alert.Root status="error" mb="4" role="alert">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{erro}</Alert.Title>
+            <Button size="xs" variant="outline" mt="2" alignSelf="start" onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</Button>
+          </Alert.Content>
+        </Alert.Root>
+      )}
+      <Table.ScrollArea aria-busy={carregando} opacity={carregando ? 0.6 : 1} ref={rolagem} borderWidth="1px" rounded="lg" maxH={virtual ? '70vh' : undefined} overflowY={virtual ? 'auto' : undefined}>
         <Table.Root size="md" stickyHeader={virtual} tableLayout="fixed" minW="960px" aria-rowcount={linhas.length + 1} css={{ '& td, & th': { borderColor: 'var(--chakra-colors-border-muted)' } }}>
           <Table.Header>
             {t.getHeaderGroups().map((g) => (
@@ -185,8 +228,7 @@ export function TabelaExcecoes({ lista, usuario }: { lista: Excecao[]; usuario: 
           <Text fontSize="sm" color="fg.muted">Mostrar</Text>
           <NativeSelect.Root size="sm" w="24">
             <NativeSelect.Field aria-label="Linhas por página" value={tamanho} onChange={(ev) => t.setPageSize(Number(ev.target.value))}>
-              {TAMANHOS.filter((n) => n < lista.length).map((n) => <option key={n} value={n}>{n}</option>)}
-              <option value={lista.length}>Todas</option>
+              {TAMANHOS.map((n) => <option key={n} value={n}>{n}</option>)}
             </NativeSelect.Field>
             <NativeSelect.Indicator />
           </NativeSelect.Root>
