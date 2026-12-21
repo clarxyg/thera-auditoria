@@ -123,3 +123,13 @@ model ChamadaIa {
   @@index([usuarioId, criadaEm])
   @@map("app_chamadas_ia")
 }
+
+/** Vetor de cada trecho de anexo, para não recalcular a cada pergunta. A chave é o hash de modelo + texto. */
+model Vetor {
+  hash     String   @id
+  modelo   String
+  vetor    Float[]
+  criadaEm DateTime @default(now())
+
+  @@map("app_vetores")
+}

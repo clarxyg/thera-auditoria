@@ -16,7 +16,11 @@ export interface Chamada { usuarioId: string; tipo: 'MINUTA' | 'PERGUNTA'; refer
 const espera = (aceitas: Date[], maximo: number, agora: Date) =>
   aceitas.length < maximo ? null : Math.ceil((60_000 - (agora.getTime() - aceitas[0].getTime())) / 1000);
 
+export interface Vetor { hash: string; modelo: string; vetor: number[] }
+
 export abstract class AuditStore {
+  abstract vetores(hashes: string[]): Promise<Map<string, number[]>>;
+  abstract guardarVetores(v: Vetor[]): Promise<void>;
   /** registra o pedido e diz se passou do limite, numa só operação */
   abstract registrarChamada(c: Chamada, maximo: number, agora: Date): Promise<number | null>;
   abstract decisoes(ids: string[]): Promise<DecisaoSalva[]>;
@@ -45,6 +49,11 @@ export class PrismaAuditStore extends AuditStore {
     }
   }
   async registrarMinuta(m: NovaMinuta) { await this.db.minutaIa.create({ data: m }); }
+  async vetores(hashes: string[]) {
+    const linhas = await this.db.vetor.findMany({ where: { hash: { in: hashes } }, select: { hash: true, vetor: true } });
+    return new Map(linhas.map((l) => [l.hash, l.vetor]));
+  }
+  async guardarVetores(v: Vetor[]) { await this.db.vetor.createMany({ data: v, skipDuplicates: true }); }
   async registrarChamada(c: Chamada, maximo: number, agora: Date) {
     return this.db.$transaction(async (tx) => {
       // uma fila por usuário: sem a trava, pedidos simultâneos contariam o mesmo total e todos passariam
@@ -67,6 +76,9 @@ export class PrismaAuditStore extends AuditStore {
 export class MemoryAuditStore extends AuditStore {
   readonly salvas = new Map<string, DecisaoSalva>();
   readonly minutas: NovaMinuta[] = [];
+  readonly guardados = new Map<string, number[]>();
+  async vetores(hashes: string[]) { return new Map(hashes.flatMap((h) => (this.guardados.has(h) ? [[h, this.guardados.get(h)!] as const] : []))); }
+  async guardarVetores(v: Vetor[]) { v.forEach((x) => this.guardados.set(x.hash, x.vetor)); }
   readonly chamadas: (Chamada & { recusada: boolean; criadaEm: Date })[] = [];
   async registrarChamada(c: Chamada, maximo: number, agora: Date) {
     const recentes = this.chamadas.filter((x) => x.usuarioId === c.usuarioId && !x.recusada && agora.getTime() - x.criadaEm.getTime() < 60_000);
