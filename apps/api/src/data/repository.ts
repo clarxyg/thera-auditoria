@@ -3,7 +3,8 @@ import { PrismaClient } from '@prisma/client';
 import { ContractData } from '../domain/types';
 
 export abstract class SourceRepository {
-  abstract listByRegionais(regionais: string[]): Promise<ContractData[]>;
+  abstract ids(): Promise<string[]>;
+  abstract porIds(cdContratos: string[]): Promise<ContractData[]>;
   abstract findById(cdContrato: string): Promise<ContractData | null>;
 }
 
@@ -30,8 +31,11 @@ export class PrismaSourceRepository extends SourceRepository {
     }));
   }
 
-  async listByRegionais(regionais: string[]) {
-    return this.hydrate(await this.db.contratoMestre.findMany({ where: { cd_regional: { in: regionais } } }));
+  async ids() {
+    return (await this.db.contratoMestre.findMany({ select: { cd_contrato: true }, orderBy: { cd_contrato: 'asc' } })).map((c) => c.cd_contrato);
+  }
+  async porIds(ids: string[]) {
+    return this.hydrate(await this.db.contratoMestre.findMany({ where: { cd_contrato: { in: ids } } }));
   }
   async findById(cd_contrato: string) {
     const c = await this.db.contratoMestre.findUnique({ where: { cd_contrato } });

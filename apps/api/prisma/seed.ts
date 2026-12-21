@@ -8,7 +8,7 @@ const FIXTURES = [...BASE, ...gerarDemo()];
 const db = new PrismaClient();
 async function main() {
   await db.$transaction([
-    db.decisao.deleteMany(), db.minutaIa.deleteMany(), db.chamadaIa.deleteMany(), db.contratoMestre.deleteMany(), db.itemLpu.deleteMany(),
+    db.alerta.deleteMany(), db.decisao.deleteMany(), db.minutaIa.deleteMany(), db.chamadaIa.deleteMany(), db.contratoMestre.deleteMany(), db.itemLpu.deleteMany(),
     db.medicao.deleteMany(), db.faturaSap.deleteMany(), db.anexoGed.deleteMany(),
     db.contratoMestre.createMany({ data: FIXTURES.map((f) => f.contrato) }),
     db.itemLpu.createMany({ data: FIXTURES.flatMap((f) => f.lpu) }),

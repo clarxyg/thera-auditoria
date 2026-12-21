@@ -133,3 +133,22 @@ model Vetor {
 
   @@map("app_vetores")
 }
+
+/** Alertas já calculados, para a lista buscar, ordenar e paginar no banco. Pode ser refeita a qualquer momento. */
+model Alerta {
+  id           String  @id
+  cdContrato   String
+  cdRegional   String
+  nrDocMiro    String
+  competencia  String?
+  valorLiquido Decimal @db.Decimal(15, 2)
+  valorEmRisco Decimal @db.Decimal(15, 2)
+  fingerprint  String
+  busca        String
+  dados        Json
+
+  @@index([cdRegional, valorEmRisco])
+  @@index([cdRegional, competencia])
+  @@index([cdContrato])
+  @@map("app_alertas")
+}
