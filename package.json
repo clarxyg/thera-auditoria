@@ -1,0 +1,31 @@
+{
+  "name": "thera-auditoria",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:setup": "npm run db:setup -w api",
+    "dev:api": "npm run dev -w api",
+    "dev:web": "npm run dev -w web",
+    "test": "npm test -w api",
+    "test:e2e": "npm run build && playwright test",
+    "build": "npm run build -w api && npm run build -w web"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  },
+  "overrides": {
+    "postcss": "^8.5.23",
+    "@prisma/config": {
+      "effect": "~3.22.1",
+      "deepmerge-ts": "^8.0.0"
+    },
+    "glob": "^14.0.6",
+    "test-exclude": {
+      ".": "^8.0.0",
+      "minimatch": "^11.0.8"
+    }
+  }
+}
