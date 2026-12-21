@@ -28,7 +28,9 @@ Os pedidos estão resumidos a partir da conversa.
 | 16 | Avisar quando os dados mudam depois da decisão; rascunho só uma vez, com botão "Regerar"; limite de chamadas à IA | Decisão por versão dos dados, rascunho guardado, limite por usuário | Escolhi não gravar as perguntas | Testes da API e de tela |
 | 17 | Registrar no banco o que o limite conta e indexar as tabelas | Tabela `app_chamadas_ia`, índices conforme as consultas, trava por usuário | — | 30 pedidos simultâneos: 10 aceitos; `EXPLAIN` das três consultas |
 | 18 | Corrigir as CVEs | `npm audit` de 25 alertas (5 altos) para zero, com `overrides` e Jest 30, sem usar o `--force` (rebaixaria pacotes) | — | Instalação limpa, build e testes |
-| 19 | Verificação automática a cada envio | GitHub Actions com build e testes da API | — | Passos simulados numa cópia limpa; ainda não rodou no GitHub |
+| 19 | Usar embeddings, pela assertividade | Busca por significado, vetores no banco, volta às palavras se falhar | Lembrei que o fallback era decisão minha e faltava no registro | 9 perguntas com sinônimos antes e depois |
+| 20 | Analisar dados, redundância e dimensão; considerar contexto e finalidade; não depender só de palavras | Contexto no vetor, cláusula do alerta por intenção, análise no DECISIONS.md | Mandei os critérios | Medição de dimensões e testes |
+| 21 | Verificação automática a cada envio | GitHub Actions com build e testes da API | — | Passos simulados numa cópia limpa; ainda não rodou no GitHub |
 
 ## Onde a IA errou e foi corrigida
 

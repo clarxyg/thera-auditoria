@@ -49,25 +49,34 @@ avisa, o alerta volta a ficar pendente e a decisão antiga permanece no históri
 Os números são renderizados no servidor, sem esperar IA; a minuta chega depois, em streaming.
 
 ## 9. Decisões tomadas durante a construção
-Defini os requisitos; os detalhes de implementação (como o limite de 10 chamadas por minuto) foram propostos pelo
-assistente de IA e aceitos por mim.
+Defini os requisitos; os detalhes de implementação (como os números) foram propostos pelo assistente de IA e aceitos
+por mim.
 
-| Decisão | Por quê | O que fica de fora |
-|---|---|---|
-| Limite de chamadas à IA | Controlar custo e cota | 10 por minuto por usuário, contados no banco (`app_chamadas_ia`), que registra também as recusadas. Login sem limite |
-| Rascunho gerado uma vez, refeito só pelo botão "Regerar" | Não gastar chamada a cada visita | Dados novos geram rascunho novo |
-| Avisar quando os dados mudam depois da decisão | A decisão antiga não vale para valores novos | — |
-| Não gravar o texto das perguntas | Só o rascunho e a decisão precisam de trilha | Fica registrado quem perguntou, quando e sobre qual contrato |
-| Manter o deflator de SLA de 1% por ponto | O enunciado não define a fórmula | Aparece como estimativa a confirmar |
-| Corrigir as vulnerabilidades conhecidas e deixar a CI de vigia | `npm audit` em zero; a CI falha se surgir nova | Versões forçadas via `overrides` no `package.json` (e Jest 30): revisar a cada atualização |
-| Banco com registro das chamadas à IA e índices | O que o sistema faz precisa ser auditável e as consultas, rápidas | Sem rotina de expurgo do registro |
+| Minha decisão | Como ficou |
+|---|---|
+| Fallback do modelo de IA | Principal (2 tentativas), reserva e texto padrão sinalizado; na busca, volta às palavras |
+| Embeddings, pela assertividade | Perguntas ao contrato e cláusula do alerta (seção 10) |
+| Limite de chamadas à IA | 10 por minuto por usuário nas perguntas e rascunhos; login sem limite |
+| Registro em banco e índices | Chamadas à IA em `app_chamadas_ia`, inclusive recusadas; sem expurgo |
+| Rascunho só refeito pelo botão "Regerar" | Guardado por versão dos dados |
+| Avisar quando os dados mudam após a decisão | Alerta volta a pendente |
+| Não gravar o texto das perguntas | Fica quem, quando e qual contrato |
+| Deflator de SLA de 1% por ponto | Premissa, exibida como estimativa |
+| Corrigir as CVEs | `npm audit` em zero e verificado na CI; usa `overrides` e Jest 30 |
 
-## 10. Limites conhecidos
-- A lista recalcula todos os contratos da Regional a cada acesso e vai inteira ao navegador. Para volume, o passo é
-  materializar os alertas na ingestão e paginar no servidor.
-- IA com cadeia de fallback: modelo principal, modelo reserva e texto padrão sinalizado; a auditoria grava quem gerou.
-- Principal e reserva do Gemini testados com chave real. O reserva é outro modelo leve: os Flash maiores davam 503 ou levavam de 9 a 20 s.
-- A busca de cláusulas é por palavras-chave do tipo de achado; em contratos reais, usaria busca semântica.
+## 10. Embeddings
+- **Dados:** só o texto dos anexos. Valores, datas e códigos seguem em regra determinística.
+- **Contexto e finalidade:** o vetor leva o tipo do documento; trecho, pergunta e consulta do alerta usam tarefas diferentes.
+- **Modelo pré-treinado** (`gemini-embedding-001`, 768 dimensões), sem treino próprio: são 165 trechos, só 6 textos
+  distintos, sem pares rotulados. As rejeições com motivo podem virar esses rótulos.
+- **Medição** (perguntas com sinônimos): 768 e 3072 acertaram todas; 256 errou 3 de 10. O contexto não mudou o acerto.
+  A amostra é pequena, fictícia e também serviu para calibrar os cortes.
+- **Escala:** vetores em tabela comum, por hash. Com muito volume, pgvector.
+
+## 11. Limites conhecidos
+- A lista recalcula todos os contratos da Regional a cada acesso e vai inteira ao navegador. Para volume: materializar
+  os alertas na ingestão e paginar no servidor.
+- Contadores e vetores dependem de um só banco; a camada gratuita do Gemini limita a cota.
 - Sem extração de aditivos por IA com aprovação (escopo da Trilha A).
 - `dt_aprovacao_campo` é guardada, mas não há regra para boletim sem aprovação.
-- Testes de tela com Playwright, só no Chrome em desktop; celular e outros navegadores não foram testados. A CI roda auditoria de dependências, build e testes da API.
+- Telas testadas só no Chrome em desktop. A CI roda auditoria, build e testes da API.
