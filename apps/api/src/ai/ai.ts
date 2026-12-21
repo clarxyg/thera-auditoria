@@ -12,11 +12,15 @@ const termos = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerC
   .filter((t) => t.length > 1 && !/^\d+$/.test(t) && !STOP.has(t))
   .map((t) => t.slice(0, 6));
 
+/** Um trecho por parágrafo, sempre literal. */
+export const paragrafos = (anexos: AnexoGed[]): Clausula[] =>
+  anexos.flatMap((a) => a.conteudo_extraido_txt.split(/\n\n+/).map((texto) => ({ arquivo: a.nm_arquivo, texto })));
+
 /** Recuperação simples por termos: devolve o parágrafo literal, nunca uma paráfrase. */
 export function buscarClausulas(anexos: AnexoGed[], consulta: string, limite = 2): Clausula[] {
   const q = new Set(termos(consulta));
-  return anexos
-    .flatMap((a) => a.conteudo_extraido_txt.split(/\n\n+/).map((texto) => ({ arquivo: a.nm_arquivo, texto, pontos: new Set(termos(texto).filter((t) => q.has(t))).size })))
+  return paragrafos(anexos)
+    .map((p) => ({ ...p, pontos: new Set(termos(p.texto).filter((t) => q.has(t))).size }))
     .filter((c) => c.pontos > 0)
     .sort((a, b) => b.pontos - a.pontos)
     .slice(0, limite)
