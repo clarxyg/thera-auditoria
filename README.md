@@ -40,6 +40,8 @@ AI_PROVIDER=gemini
 GEMINI_API_KEY=sua-chave
 ```
 
+Com o Gemini, a busca no contrato entende o significado (embeddings). Sem chave ou se ele falhar, busca por palavras.
+
 Na camada gratuita, o Google pode usar o que é enviado. **Não use contratos reais.**
 
 ## Testes
