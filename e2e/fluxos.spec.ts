@@ -15,6 +15,8 @@ async function clicar(botao: Locator) {
   await botao.click();
 }
 const linhas = (page: Page) => page.locator('tbody tr[data-index]');
+// a página pedida ao servidor já chegou
+const carregada = (page: Page) => expect(page.getByLabel('Buscando')).toBeHidden();
 const detalhe = (contrato: string, doc: string) => `/excecoes/${contrato}%3A${doc}`;
 
 test.describe('acesso', () => {
@@ -69,6 +71,7 @@ test.describe('lista', () => {
     await page.getByRole('button', { name: 'Só pendentes' }).click();
     await expect(page.getByLabel('Buscando')).toBeHidden();
     await page.getByRole('button', { name: '2', exact: true }).click();
+    await carregada(page);
     const primeira = await linhas(page).first().innerText();
     await linhas(page).first().getByRole('link', { name: 'Abrir' }).click();
     await expect(page.getByLabel('Resumo do alerta')).toBeVisible();
@@ -76,7 +79,7 @@ test.describe('lista', () => {
     await expect(page.getByLabel('Buscar nos alertas')).toHaveValue('CT-3');
     await expect(page.getByRole('button', { name: 'Só pendentes' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page');
-    expect(await linhas(page).first().innerText()).toBe(primeira);
+    await expect.poll(() => linhas(page).first().innerText()).toBe(primeira);
   });
   test('busca sem resultado oferece limpar', async ({ page }) => {
     await entrar(page, 'Ana');
@@ -84,14 +87,21 @@ test.describe('lista', () => {
     await page.getByRole('button', { name: 'Limpar busca e filtro' }).click();
     await expect(linhas(page)).toHaveCount(8);
   });
-  test('"Todas" virtualiza: poucas linhas no DOM e a última alcançável', async ({ page }) => {
+  test('o servidor devolve só a página pedida', async ({ page }) => {
     await entrar(page, 'Ana');
-    await page.getByLabel('Linhas por página').selectOption({ label: 'Todas' });
-    await expect(page.locator('table')).toHaveAttribute('aria-rowcount', /^\d{3}$/);
-    const total = Number(await page.locator('table').getAttribute('aria-rowcount')) - 1;
+    const resposta = page.waitForResponse((r) => r.url().includes('/api/alertas'));
+    await page.getByRole('button', { name: '2', exact: true }).click();
+    const corpo = await (await resposta).json();
+    expect(corpo.itens).toHaveLength(8);
+    expect(corpo.total).toBeGreaterThan(100);
+  });
+  test('com 100 por página, virtualiza: poucas linhas no DOM e a última alcançável', async ({ page }) => {
+    await entrar(page, 'Ana');
+    await page.getByLabel('Linhas por página').selectOption('100');
+    await expect(page.locator('table')).toHaveAttribute('aria-rowcount', '101');
     expect(await linhas(page).count()).toBeLessThan(40);
     await page.locator('table').evaluate((t) => { t.parentElement!.scrollTop = t.parentElement!.scrollHeight; });
-    await expect(page.locator(`tr[data-index="${total - 1}"]`)).toBeVisible();
+    await expect(page.locator('tr[data-index="99"]')).toBeVisible();
   });
 });
 
