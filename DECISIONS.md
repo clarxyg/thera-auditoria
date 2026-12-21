@@ -48,7 +48,10 @@ avisa, o alerta volta a ficar pendente e a decisão antiga permanece no históri
 ## 8. Experiência
 Os números são renderizados no servidor, sem esperar IA; a minuta chega depois, em streaming.
 
-## 9. Decisões minhas durante a construção
+## 9. Decisões tomadas durante a construção
+Defini os requisitos; os detalhes de implementação (como o limite de 10 chamadas por minuto) foram propostos pelo
+assistente de IA e aceitos por mim.
+
 | Decisão | Por quê | O que fica de fora |
 |---|---|---|
 | Limite de chamadas à IA | Controlar custo e cota | 10 por minuto por usuário, contados no banco (`app_chamadas_ia`), que registra também as recusadas. Login sem limite |
