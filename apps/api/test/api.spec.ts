@@ -6,6 +6,7 @@ import { AiProvider, conferirValores, MockProvider } from '../src/ai/ai';
 import { AppModule, configurar } from '../src/app.module';
 import { AuditStore, MemoryAuditStore } from '../src/audit/store';
 import { LimiteIa } from '../src/ai/limite';
+import { AlertaStore, MemoryAlertaStore } from '../src/alertas/store';
 import { PrismaService, SourceRepository } from '../src/data/repository';
 import { FIXTURES } from '../src/data/fixtures';
 
@@ -16,13 +17,15 @@ const ID_SUL = 'CT-1001:5100000001';
 beforeAll(async () => {
   process.env.JWT_SECRET = 'teste';
   const repo: SourceRepository = {
-    listByRegionais: async (r) => FIXTURES.filter((f) => r.includes(f.contrato.cd_regional)),
+    ids: async () => FIXTURES.map((f) => f.contrato.cd_contrato),
+    porIds: async (ids) => FIXTURES.filter((f) => ids.includes(f.contrato.cd_contrato)),
     findById: async (id) => FIXTURES.find((f) => f.contrato.cd_contrato === id) ?? null,
   };
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService).useValue({})
     .overrideProvider(SourceRepository).useValue(repo)
     .overrideProvider(AuditStore).useValue(store)
+    .overrideProvider(AlertaStore).useValue(new MemoryAlertaStore(store))
     .overrideProvider(AiProvider).useValue(new MockProvider(0))
     .compile();
   app = configurar(mod.createNestApplication());
@@ -37,7 +40,7 @@ describe('isolamento e papéis', () => {
   it('sem token: 401', () => http().get('/excecoes').expect(401));
   it('cada analista só lista a própria Regional', async () => {
     const res = await http().get('/excecoes').set('Authorization', await como('bruno')).expect(200);
-    expect(new Set(res.body.map((e: { cdRegional: string }) => e.cdRegional))).toEqual(new Set(['SUDESTE']));
+    expect(new Set(res.body.itens.map((e: { cdRegional: string }) => e.cdRegional))).toEqual(new Set(['SUDESTE']));
   });
   it.each([
     ['get', `/excecoes/${ID_SUL}`], ['get', '/contracts/CT-1001/timeline'],
@@ -132,5 +135,29 @@ describe('limite de chamadas à IA', () => {
     let status = 0;
     for (let i = 0; i < 11; i++) status = (await http().post('/contracts/CT-1001/ask').set('Authorization', auth).send({ pergunta: 'O que diz a suspensão?' })).status;
     expect(status).toBe(429);
+  });
+});
+
+describe('lista paginada no servidor', () => {
+  const listar = async (query: string, usuario = 'carla') => (await http().get(`/excecoes?${query}`).set('Authorization', await como(usuario)).expect(200)).body;
+
+  it('devolve só a página pedida, com o total e o resumo da Regional', async () => {
+    const um = await listar('tamanho=2');
+    const dois = await listar('tamanho=2&pagina=2');
+    expect(um.itens).toHaveLength(2);
+    expect(um.total).toBeGreaterThan(2);
+    expect(um.resumo.total).toBe(um.total);
+    expect(dois.itens[0].id).not.toBe(um.itens[0].id);
+    expect(Number(um.itens[0].valorEmRisco)).toBeGreaterThanOrEqual(Number(dois.itens[0].valorEmRisco));
+    expect(um.itens[0]).not.toHaveProperty('memoria');
+  });
+  it('busca sem depender de acento, sem sair da Regional', async () => {
+    expect((await listar('busca=suspensao', 'ana')).itens.map((e: { cdContrato: string }) => e.cdContrato)).toContain('CT-1001');
+    expect((await listar('busca=CT-1001', 'bruno')).total).toBe(0);
+  });
+  it('recusa parâmetro fora do permitido', async () => {
+    const auth = await como('ana');
+    await http().get('/excecoes?tamanho=5000').set('Authorization', auth).expect(400);
+    await http().get('/excecoes?ordem=senha').set('Authorization', auth).expect(400);
   });
 });

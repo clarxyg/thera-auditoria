@@ -1,10 +1,13 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, Post, Query, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsInt, Max, Min, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import type { Response } from 'express';
 import { AiProvider, Origem, conferirValores, minutaPadrao, promptMinuta } from './ai/ai';
 import { BuscaContrato } from './ai/busca';
 import { LimiteIa } from './ai/limite';
+import { IndiceAlertas } from './alertas/indice';
+import { AlertaStore, ORDENS } from './alertas/store';
 import { AuditStore, DecisaoSalva } from './audit/store';
 import { Contrato, JwtGuard, Papeis, RegionalGuard, RolesGuard, User, USUARIOS, Usuario } from './auth/auth';
 import { SourceRepository } from './data/repository';
@@ -24,6 +27,14 @@ class DecisaoDto {
 }
 class MinutaDto { @IsOptional() @IsBoolean() regerar?: boolean }
 class PerguntaDto { @IsString() @MinLength(3) @MaxLength(300) pergunta!: string }
+class ListaDto {
+  @IsOptional() @IsString() @MaxLength(100) busca?: string;
+  @IsOptional() @IsIn(['1', '']) pendentes?: string;
+  @IsOptional() @IsIn(ORDENS) ordem?: (typeof ORDENS)[number];
+  @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) pagina?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) tamanho?: number;
+}
 class CompetenciaDto { @IsOptional() @IsString() competencia?: string }
 
 @Controller('auth')
@@ -40,7 +51,8 @@ export class AuthController {
 @Controller()
 @UseGuards(JwtGuard)
 export class ApiController {
-  constructor(private readonly repo: SourceRepository, private readonly store: AuditStore, private readonly ai: AiProvider, private readonly limite: LimiteIa, private readonly busca: BuscaContrato) {}
+  constructor(private readonly repo: SourceRepository, private readonly store: AuditStore, private readonly ai: AiProvider, private readonly limite: LimiteIa, private readonly busca: BuscaContrato,
+    private readonly alertas: AlertaStore, private readonly indice: IndiceAlertas) {}
 
   private achar(d: ContractData, id: string): Excecao {
     const e = auditar(d).find((x) => x.id === id);
@@ -56,16 +68,11 @@ export class ApiController {
   }
 
   @Get('excecoes')
-  async listar(@User() user: Usuario) {
-    const excecoes = (await this.repo.listByRegionais(user.regionais)).flatMap(auditar);
-    const decisoes = await this.store.decisoes(excecoes.map((e) => e.id));
-    return excecoes
-      .map((x) => {
-        const { atual, anterior } = this.situacao(x, decisoes);
-        const { memoria: _, ...e } = x;
-        return { ...e, decisao: atual?.decisao ?? null, desatualizada: !!anterior };
-      })
-      .sort((a, b) => Number(b.valorEmRisco) - Number(a.valorEmRisco));
+  listar(@User() user: Usuario, @Query() q: ListaDto) {
+    return this.alertas.listar({
+      regionais: user.regionais, busca: q.busca ?? '', pendentes: q.pendentes === '1',
+      ordem: q.ordem ?? 'risco', dir: q.dir ?? 'desc', pagina: q.pagina ?? 1, tamanho: q.tamanho ?? 8,
+    });
   }
 
   /** Só dado determinístico: responde sem esperar IA. */
@@ -73,6 +80,7 @@ export class ApiController {
   @UseGuards(RegionalGuard)
   async detalhe(@Param('excecaoId') id: string, @Contrato() d: ContractData) {
     const excecao = this.achar(d, id);
+    await this.indice.conferir(d);
     const { atual: decisao, anterior } = this.situacao(excecao, await this.store.decisoes([id]));
     return {
       excecao, saldo: saldo(d), vigencia: vigencia(d), linhaDoTempo: linhaDoTempo(d, excecao.competencia ?? undefined),

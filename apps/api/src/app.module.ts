@@ -1,6 +1,8 @@
 import { INestApplication, Module, ValidationPipe } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AiProvider, criarProvider } from './ai/ai';
+import { IndiceAlertas } from './alertas/indice';
+import { AlertaStore, PrismaAlertaStore } from './alertas/store';
 import { BuscaContrato, criarEmbedder } from './ai/busca';
 import { LimiteIa } from './ai/limite';
 import { ApiController, AuthController } from './api.controller';
@@ -21,6 +23,8 @@ function segredo() {
     PrismaService, JwtGuard, RolesGuard, RegionalGuard,
     { provide: SourceRepository, useClass: PrismaSourceRepository },
     { provide: AuditStore, useClass: PrismaAuditStore },
+    { provide: AlertaStore, useClass: PrismaAlertaStore },
+    IndiceAlertas,
     { provide: AiProvider, useFactory: () => criarProvider() },
     { provide: BuscaContrato, inject: [AuditStore], useFactory: (store: AuditStore) => new BuscaContrato(store, criarEmbedder()) },
     { provide: LimiteIa, inject: [AuditStore], useFactory: (store: AuditStore) => new LimiteIa(store, Number(process.env.AI_LIMITE_POR_MINUTO) || 10) },
