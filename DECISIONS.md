@@ -9,8 +9,8 @@ A checagem de rótulo é por padrão de texto e não cobre toda forma de escreve
 ## 2. Origem somente leitura
 As 5 tabelas são espelhadas como chegam (datas em texto). A aplicação só escreve em `app_decisoes`,
 `app_minutas_ia` e `app_chamadas_ia`. Os índices seguem as consultas: por Regional e por contrato na origem; por
-alerta e versão nas decisões e rascunhos; por usuário e horário no limite. A consolidação é calculada na leitura: simples e sempre coerente para este volume. Em escala,
-o passo seguinte é materializar as exceções por evento de ingestão.
+alerta e versão nas decisões e rascunhos; por usuário e horário no limite. Os alertas calculados ficam em `app_alertas`, atualizada ao subir a API, a cada 60 s e quando
+um detalhe mostra mudança; detalhe e decisão calculam na hora.
 
 ## 3. Interpretação das regras
 - **Preço:** vale o da data de execução; entre registros sobrepostos (dt_fim NULL), o de início mais recente.
@@ -54,6 +54,7 @@ por mim.
 
 | Minha decisão | Como ficou |
 |---|---|
+| Lista paginada no servidor | Busca, filtro, ordem e página no banco, sobre os alertas já calculados |
 | Fallback do modelo de IA | Principal (2 tentativas), reserva e texto padrão sinalizado; na busca, volta às palavras |
 | Embeddings, pela assertividade | Perguntas ao contrato e cláusula do alerta (seção 10) |
 | Limite de chamadas à IA | 10 por minuto por usuário nas perguntas e rascunhos; login sem limite |
@@ -74,8 +75,8 @@ por mim.
 - **Escala:** vetores em tabela comum, por hash. Com muito volume, pgvector.
 
 ## 11. Limites conhecidos
-- A lista recalcula todos os contratos da Regional a cada acesso e vai inteira ao navegador. Para volume: materializar
-  os alertas na ingestão e paginar no servidor.
+- A lista pode ficar até 60 s atrás da origem. A atualização recalcula todos os contratos, em lotes; com muito volume,
+  seria por evento de ingestão. A busca varre os alertas da Regional (um índice `pg_trgm` resolveria).
 - Contadores e vetores dependem de um só banco; a camada gratuita do Gemini limita a cota.
 - Sem extração de aditivos por IA com aprovação (escopo da Trilha A).
 - `dt_aprovacao_campo` é guardada, mas não há regra para boletim sem aprovação.

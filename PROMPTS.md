@@ -30,7 +30,8 @@ Os pedidos estão resumidos a partir da conversa.
 | 18 | Corrigir as CVEs | `npm audit` de 25 alertas (5 altos) para zero, com `overrides` e Jest 30, sem usar o `--force` (rebaixaria pacotes) | — | Instalação limpa, build e testes |
 | 19 | Usar embeddings, pela assertividade | Busca por significado, vetores no banco, volta às palavras se falhar | Lembrei que o fallback era decisão minha e faltava no registro | 9 perguntas com sinônimos antes e depois |
 | 20 | Analisar dados, redundância e dimensão; considerar contexto e finalidade; não depender só de palavras | Contexto no vetor, cláusula do alerta por intenção, análise no DECISIONS.md | Mandei os critérios | Medição de dimensões e testes |
-| 21 | Verificação automática a cada envio | GitHub Actions com build e testes da API | — | Passos simulados numa cópia limpa; ainda não rodou no GitHub |
+| 21 | A lista não recalcular tudo nem ir inteira ao navegador | Tabela de alertas calculados e paginação, busca e ordem no servidor | Apontei o limite | Testes da API e de tela |
+| 22 | Verificação automática a cada envio | GitHub Actions com build e testes da API | — | Passos simulados numa cópia limpa; ainda não rodou no GitHub |
 
 ## Onde a IA errou e foi corrigida
 
